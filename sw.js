@@ -1,6 +1,6 @@
 // Service worker: caches the app (and the Three.js library) so it opens offline.
 // Bump CACHE whenever files change so phones pick up the new version.
-const CACHE = 'dinner-decider-v36';
+const CACHE = 'dinner-decider-v42';
 const FILES = [
   './', './index.html', './manifest.json', './apple-touch-icon.png', './icon-192.png', './icon-512.png',
   'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js',

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Dinner Decider">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0b0714">
+<meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap" crossorigin="anonymous">
@@ -18,7 +18,7 @@
 <meta name="claude:search" content="Dinner Decider is a playful app that picks what's for dinner. Tap a 3D rendered magic 8-ball and a blue pyramid floats up with tonight's meal. You add and toggle your own dinner options in a settings sheet. Also called a dinner picker, meal randomizer or magic eight ball chooser.">
 <style>
   :root{
-    --bg:#0b0714; --ink:#f7f3ff; --muted:#a79bc4; --accent:#ff5c8a; --accent2:#5ce1ff;
+    --bg:#000000; --ink:#f7f3ff; --muted:#a79bc4; --accent:#ff5c8a; --accent2:#5ce1ff;
     --panel:#17102a; --line:#2a2040;
     --display:"Unbounded",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     --ui:"Figtree",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
@@ -30,11 +30,14 @@
   html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
     font-family:var(--ui);
     -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  body{background:transparent}   /* the gradient lives on #bg below; html stays black behind everything */
   .fill{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh}
+  /* the dark purple lives in the middle of the screen and fades to pure black at the top and bottom edges,
+     so it meets the black status bar and home-indicator area seamlessly */
   #bg{z-index:-1;background:
-    radial-gradient(60% 45% at 50% 38%, rgba(92,225,255,.14), transparent 70%),
-    radial-gradient(50% 40% at 50% 85%, rgba(255,92,138,.16), transparent 70%),
-    var(--bg)}
+    radial-gradient(55% 22% at 50% 40%, rgba(92,225,255,.14), transparent 70%),
+    radial-gradient(50% 16% at 50% 66%, rgba(255,92,138,.16), transparent 70%),
+    linear-gradient(180deg, #000 0%, #000 12%, #0b0714 30%, #0b0714 62%, #000 84%, #000 100%)}
   #app{display:flex;flex-direction:column;align-items:center;
     padding:calc(var(--sat) + 14px) 16px max(32px, calc(var(--sab) + 16px))}
   header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between}
@@ -173,8 +176,8 @@ const DEFAULTS = TABS.takeout.defaults;
 const OLD_SAMPLES = new Set(['Tacos','Pizza night','Spaghetti & meatballs','Burgers','Stir fry','Sushi','Chicken curry','Breakfast for dinner',
   'Grilled cheese & tomato soup','Fried rice','Fish tacos','Pad thai','Roast chicken','Mac & cheese','Burritos','Ramen','Sandwiches',
   'Chinese food','Poke bowls','Soup dumplings', ...DEFAULTS]);
-const KEY = 'dinner-decider-v1', LIST_V = 7;
-const freshLists = ()=>({ takeout:{on:true, options:DEFAULTS.map(n=>({name:n,on:true}))}, goout:{on:true, options:TABS.goout.defaults.map(n=>({name:n,on:true}))} });
+const KEY = 'dinner-decider-v1', LIST_V = 8;
+const freshLists = ()=>({ takeout:{on:true, options:DEFAULTS.map(n=>({name:n,on:true}))}, goout:{on:false, options:TABS.goout.defaults.map(n=>({name:n,on:true}))} });   // Go Out starts switched off
 let state = load();
 function load(){
   try{
@@ -186,7 +189,8 @@ function load(){
         if(opts.every(o=>OLD_SAMPLES.has(o.name))) opts = DEFAULTS.map(n=>({name:n,on:true}));
         st.lists = freshLists(); st.lists.takeout.options = opts; delete st.options;
       }
-      for(const k of Object.keys(TABS)) if(!st.lists[k]) st.lists[k] = {on:true, options:[]};
+      for(const k of Object.keys(TABS)) if(!st.lists[k]) st.lists[k] = {on:k==='takeout', options:[]};
+      if((st.listV||0) < 8) st.lists.goout.on = false;   // Go Out became off-by-default
       // a tab that is still empty from an earlier version gets this version's defaults
       if(st.listV !== LIST_V) for(const k of Object.keys(TABS)) if(!st.lists[k].options.length) st.lists[k].options = TABS[k].defaults.map(n=>({name:n,on:true}));
       delete st.motion;
@@ -538,7 +542,7 @@ document.getElementById('norepeat').addEventListener('click', ()=>{ state.norepe
 const resetBtn = document.getElementById('resetBtn'); let resetArmed = null;
 resetBtn.addEventListener('click', ()=>{
   if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; resetBtn.textContent='Reset';
-    curList().options = TABS[state.tab].defaults.map(n=>({name:n,on:true})); curList().on = true; state.recent=[]; save(); renderList(); return; }
+    curList().options = TABS[state.tab].defaults.map(n=>({name:n,on:true})); state.recent=[]; save(); renderList(); return; }
   resetBtn.textContent='Tap again to confirm'; resetArmed = setTimeout(()=>{ resetArmed=null; resetBtn.textContent='Reset'; }, 3000);
 });
 const openSheet = ()=>{ renderList(); document.body.classList.add('sheet-open'); };
