@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap" crossorigin="anonymous">
 <title>Dinner Decider</title>
-<meta name="claude:search" content="Dinner Decider is a playful app that picks what's for dinner. Tap or shake a 3D rendered magic 8-ball and a blue triangle floats up with tonight's meal. You add and toggle your own dinner options in a settings sheet. Also called a dinner picker, meal randomizer or magic eight ball chooser.">
+<meta name="claude:search" content="Dinner Decider is a playful app that picks what's for dinner. Tap a 3D rendered magic 8-ball and a blue pyramid floats up with tonight's meal. You add and toggle your own dinner options in a settings sheet. Also called a dinner picker, meal randomizer or magic eight ball chooser.">
 <style>
   :root{
     --bg:#0b0714; --ink:#f7f3ff; --muted:#a79bc4; --accent:#ff5c8a; --accent2:#5ce1ff;
@@ -25,15 +25,18 @@
     --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  /* Every full-screen layer is sized to the *dynamic* viewport (100dvh) so it always reaches the bottom of the phone,
+     including under Safari's collapsing toolbar and in the home-screen app. 100vh is the fallback for older browsers. */
   html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
     font-family:var(--ui);
     -webkit-user-select:none;user-select:none;overscroll-behavior:none}
-  body{background:
+  .fill{position:fixed;top:0;left:0;width:100%;height:100vh;height:100dvh}
+  #bg{z-index:-1;background:
     radial-gradient(60% 45% at 50% 38%, rgba(92,225,255,.14), transparent 70%),
     radial-gradient(50% 40% at 50% 85%, rgba(255,92,138,.16), transparent 70%),
     var(--bg)}
-  #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
-    padding:calc(var(--sat) + 14px) 16px calc(var(--sab) + 16px)}
+  #app{display:flex;flex-direction:column;align-items:center;
+    padding:calc(var(--sat) + 14px) 16px max(32px, calc(var(--sab) + 16px))}
   header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between}
   h1{margin:0;font-size:clamp(24px,7vw,34px);font-weight:800;letter-spacing:-.5px;font-family:var(--display);line-height:1.1;
     background:linear-gradient(135deg,#ff5c8a,#ff8a5c);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -41,16 +44,16 @@
   .iconbtn{width:44px;height:44px;border:0;background:none;padding:0;color:var(--ink);display:grid;place-items:center;cursor:pointer}
   .iconbtn:active{transform:scale(.94)}
   /* the canvas fills the whole frame so the ball sits at the exact vertical center; UI floats over it */
-  #stage{position:fixed;inset:0;z-index:0}
+  #stage{z-index:0}
   canvas#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
   header,#result,#controls{position:relative;z-index:1}
   /* celebration: the room lights up for a beat when the answer surfaces */
-  #glow{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity 1.4s ease;
+  #glow{z-index:0;pointer-events:none;opacity:0;transition:opacity 1.4s ease;
     background:radial-gradient(circle at 50% 50%, rgba(255,120,120,.75) 0%, rgba(255,92,138,.55) 22%, rgba(255,92,138,.18) 40%, transparent 55%)}
   #glow.on{opacity:1;transition:opacity .25s ease}
   @keyframes pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
   #result.show .name{animation:pop .55s cubic-bezier(.2,1.3,.3,1) both}
-  #result{position:fixed;left:16px;right:16px;bottom:calc(var(--sab) + 16px + 56px + 22px);text-align:center;opacity:0;transform:translateY(8px);
+  #result{position:fixed;left:16px;right:16px;bottom:calc(max(32px, var(--sab) + 16px) + 56px + 22px);text-align:center;opacity:0;transform:translateY(8px);
     transition:opacity .45s ease,transform .45s ease;pointer-events:none}
   #result.show{opacity:1;transform:none}
   #result .label{font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent2);font-family:var(--display)}
@@ -63,10 +66,10 @@
   .btn:disabled{opacity:.5}
 
   /* settings sheet */
-  #scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
-  #sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;background:var(--panel);border-radius:24px 24px 0 0;
+  #scrim{background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+  #sheet{position:fixed;left:0;right:0;bottom:0;max-height:88vh;max-height:88dvh;background:var(--panel);border-radius:24px 24px 0 0;
     transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:6;display:flex;flex-direction:column;
-    padding:14px 16px calc(var(--sab) + 14px);box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+    padding:14px 16px max(24px, calc(var(--sab) + 14px));box-shadow:0 -10px 40px rgba(0,0,0,.5)}
   body.sheet-open #scrim{opacity:1;pointer-events:auto}
   body.sheet-open #sheet{transform:none}
   #sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 16px}
@@ -107,7 +110,8 @@
 </style>
 </head>
 <body>
-<div id="app">
+<div id="bg" class="fill"></div>
+<div id="app" class="fill">
   <header>
     <h1>Dinner Decider</h1>
     <button class="iconbtn" id="gear" aria-label="Options">
@@ -116,15 +120,15 @@
       </svg>
     </button>
   </header>
-  <div id="glow"></div>
-  <div id="stage"><canvas id="c"></canvas></div>
+  <div id="glow" class="fill"></div>
+  <div id="stage" class="fill"><canvas id="c"></canvas></div>
   <div id="result"><div class="label">Tonight we're having</div><div class="name"><span class="emoji"></span><span class="txt"></span></div></div>
   <div id="controls">
     <button class="btn" id="shake">Shake it!</button>
   </div>
 </div>
 
-<div id="scrim"></div>
+<div id="scrim" class="fill"></div>
 <div id="sheet">
   <div class="grab"></div>
   <div class="tabs" role="tablist">
@@ -141,7 +145,6 @@
   <div id="list"></div>
   <div class="opts">
     <label>Avoid repeating the last few picks <span class="tgl" id="norepeat"></span></label>
-    <label>Sound effects <span class="tgl" id="sound"></span></label>
     <label><span>Restore this tab's default list</span><button class="link" id="resetBtn">Reset</button></label>
   </div>
   <div class="footer"><button class="small primary" id="doneBtn">Done</button></div>
@@ -170,14 +173,14 @@ const DEFAULTS = TABS.takeout.defaults;
 const OLD_SAMPLES = new Set(['Tacos','Pizza night','Spaghetti & meatballs','Burgers','Stir fry','Sushi','Chicken curry','Breakfast for dinner',
   'Grilled cheese & tomato soup','Fried rice','Fish tacos','Pad thai','Roast chicken','Mac & cheese','Burritos','Ramen','Sandwiches',
   'Chinese food','Poke bowls','Soup dumplings', ...DEFAULTS]);
-const KEY = 'dinner-decider-v1', LIST_V = 6;
+const KEY = 'dinner-decider-v1', LIST_V = 7;
 const freshLists = ()=>({ takeout:{on:true, options:DEFAULTS.map(n=>({name:n,on:true}))}, goout:{on:true, options:TABS.goout.defaults.map(n=>({name:n,on:true}))} });
 let state = load();
 function load(){
   try{
     const s = JSON.parse(localStorage.getItem(KEY));
     if(s && (s.lists || Array.isArray(s.options))){
-      const st = Object.assign({norepeat:true,haptic:true,sound:true,recent:[],motion:false,tab:'takeout'},s);
+      const st = Object.assign({norepeat:true,haptic:true,sound:true,recent:[],tab:'takeout'},s);
       if(!st.lists){                                   // older single-list save → becomes the Take Out tab
         let opts = st.options;
         if(opts.every(o=>OLD_SAMPLES.has(o.name))) opts = DEFAULTS.map(n=>({name:n,on:true}));
@@ -186,10 +189,11 @@ function load(){
       for(const k of Object.keys(TABS)) if(!st.lists[k]) st.lists[k] = {on:true, options:[]};
       // a tab that is still empty from an earlier version gets this version's defaults
       if(st.listV !== LIST_V) for(const k of Object.keys(TABS)) if(!st.lists[k].options.length) st.lists[k].options = TABS[k].defaults.map(n=>({name:n,on:true}));
+      delete st.motion;
       st.listV = LIST_V; return st;
     }
   }catch(e){}
-  return { lists: freshLists(), norepeat:true, haptic:true, sound:true, recent:[], motion:false, tab:'takeout', listV:LIST_V };
+  return { lists: freshLists(), norepeat:true, haptic:true, sound:true, recent:[], tab:'takeout', listV:LIST_V };
 }
 
 /* ---------- sound (synthesized, no files) ---------- */
@@ -449,7 +453,7 @@ function pick(){
   return c;
 }
 function shakeNow(){
-  enableMotion(); unlockAudio();   // both need a user gesture on iOS; a tap on the ball/button is one
+  unlockAudio();   // audio needs a user gesture on iOS; a tap on the ball/button is one
   if(mode==='shaking' || mode==='pause' || mode==='revealing') return;
   current = pick(); resultShown = false;
   resultEl.classList.remove('show');
@@ -489,27 +493,6 @@ canvas.addEventListener('pointermove', e=>{ if(!drag.active) return; const dx=e.
 const endDrag = e=>{ if(!drag.active) return; drag.active=false; if(moved<8 && performance.now()-downAt<400) shakeNow(); else { drag.vx = -drag.tx*6; drag.vy = -drag.ty*6; } };
 canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
 
-// device shake detection
-let lastMag = null, shakeHits = 0, lastShake = 0;
-function onMotion(e){
-  const a = e.accelerationIncludingGravity; if(!a || a.x==null) return;
-  const mag = Math.hypot(a.x, a.y, a.z);
-  if(lastMag!==null){ const d = Math.abs(mag-lastMag); if(d>14) shakeHits++; else shakeHits = Math.max(0, shakeHits-0.2); }
-  lastMag = mag;
-  const now = performance.now();
-  if(shakeHits>=3 && now-lastShake>2500){ shakeHits=0; lastShake=now; shakeNow(); }
-}
-// iOS needs a user gesture to grant motion access: we ask on the first tap of the ball / Shake button.
-const needsMotionPermission = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
-let motionAsked = false;
-function enableMotion(){
-  if(motionAsked) return; motionAsked = true;
-  if(needsMotionPermission){
-    DeviceMotionEvent.requestPermission().then(r=>{ if(r==='granted'){ window.addEventListener('devicemotion', onMotion); state.motion=true; save(); } }).catch(()=>{});
-  } else if('DeviceMotionEvent' in window){ window.addEventListener('devicemotion', onMotion); }
-}
-if(!needsMotionPermission) enableMotion();
-else if(state.motion){ const once=()=>{ enableMotion(); window.removeEventListener('touchend', once); }; window.addEventListener('touchend', once); }
 
 /* ---------- settings sheet ---------- */
 const listEl = document.getElementById('list');
@@ -538,7 +521,6 @@ function renderList(){
   listEl.classList.toggle('more', opts.length > 5);
   listEl.onscroll = ()=> listEl.classList.toggle('more', opts.length > 5 && listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 2);
   document.getElementById('norepeat').classList.toggle('on', !!state.norepeat);
-  document.getElementById('sound').classList.toggle('on', !!state.sound);
 }
 function addNames(text){
   const opts = curList().options;
@@ -553,7 +535,6 @@ const newOpt = document.getElementById('newOpt');
 document.getElementById('addBtn').addEventListener('click', ()=>{ if(newOpt.value.trim()){ addNames(newOpt.value); newOpt.value=''; } newOpt.focus(); });
 newOpt.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('addBtn').click(); } });
 document.getElementById('norepeat').addEventListener('click', ()=>{ state.norepeat=!state.norepeat; save(); renderList(); });
-document.getElementById('sound').addEventListener('click', ()=>{ state.sound=!state.sound; save(); renderList(); if(state.sound) unlockAudio(); });
 const resetBtn = document.getElementById('resetBtn'); let resetArmed = null;
 resetBtn.addEventListener('click', ()=>{
   if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; resetBtn.textContent='Reset';
