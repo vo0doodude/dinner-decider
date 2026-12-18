@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dinner Decider">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b0714">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;800&family=Figtree:wght@400;500;600;700&display=swap" crossorigin="anonymous">
+<title>Dinner Decider</title>
+<meta name="claude:search" content="Dinner Decider is a playful app that picks what's for dinner. Tap or shake a 3D rendered magic 8-ball and a blue triangle floats up with tonight's meal. You add and toggle your own dinner options in a settings sheet. Also called a dinner picker, meal randomizer or magic eight ball chooser.">
+<style>
+  :root{
+    --bg:#0b0714; --ink:#f7f3ff; --muted:#a79bc4; --accent:#ff5c8a; --accent2:#5ce1ff;
+    --panel:#17102a; --line:#2a2040;
+    --display:"Unbounded",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --ui:"Figtree",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;margin:0;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:var(--ui);
+    -webkit-user-select:none;user-select:none;overscroll-behavior:none}
+  body{background:
+    radial-gradient(60% 45% at 50% 38%, rgba(92,225,255,.14), transparent 70%),
+    radial-gradient(50% 40% at 50% 85%, rgba(255,92,138,.16), transparent 70%),
+    var(--bg)}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;
+    padding:calc(var(--sat) + 14px) 16px calc(var(--sab) + 16px)}
+  header{width:100%;max-width:520px;display:flex;align-items:center;justify-content:space-between}
+  h1{margin:0;font-size:clamp(24px,7vw,34px);font-weight:800;letter-spacing:-.5px;font-family:var(--display);line-height:1.1;
+    background:linear-gradient(135deg,#ff5c8a,#ff8a5c);-webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 small{display:block;font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;margin-top:2px}
+  .iconbtn{width:44px;height:44px;border:0;background:none;padding:0;color:var(--ink);display:grid;place-items:center;cursor:pointer}
+  .iconbtn:active{transform:scale(.94)}
+  /* the canvas fills the whole frame so the ball sits at the exact vertical center; UI floats over it */
+  #stage{position:fixed;inset:0;z-index:0}
+  canvas#c{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+  header,#result,#controls{position:relative;z-index:1}
+  /* celebration: the room lights up for a beat when the answer surfaces */
+  #glow{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:0;transition:opacity 1.4s ease;
+    background:radial-gradient(circle at 50% 50%, rgba(255,120,120,.75) 0%, rgba(255,92,138,.55) 22%, rgba(255,92,138,.18) 40%, transparent 55%)}
+  #glow.on{opacity:1;transition:opacity .25s ease}
+  @keyframes pop{0%{transform:scale(.7);opacity:0}60%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+  #result.show .name{animation:pop .55s cubic-bezier(.2,1.3,.3,1) both}
+  #result{position:fixed;left:16px;right:16px;bottom:calc(var(--sab) + 16px + 56px + 22px);text-align:center;opacity:0;transform:translateY(8px);
+    transition:opacity .45s ease,transform .45s ease;pointer-events:none}
+  #result.show{opacity:1;transform:none}
+  #result .label{font-size:11px;font-weight:700;letter-spacing:1.6px;text-transform:uppercase;color:var(--accent2);font-family:var(--display)}
+  #result .name{font-size:clamp(22px,6.5vw,30px);font-weight:800;letter-spacing:-.3px;line-height:1.15;margin-top:6px;font-family:var(--display)}
+  #result .emoji{font-size:40px;line-height:1;margin-right:6px;vertical-align:-4px}
+  #controls{width:100%;display:flex;gap:10px;margin-top:auto}
+  .btn{flex:1;width:100%;height:56px;border-radius:18px;border:0;font-size:17px;font-weight:700;font-family:var(--display);letter-spacing:0;color:var(--bg);cursor:pointer;
+    background:linear-gradient(135deg,#ff5c8a,#ff8a5c);box-shadow:0 10px 30px rgba(255,92,138,.35);letter-spacing:.2px}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.5}
+
+  /* settings sheet */
+  #scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);opacity:0;pointer-events:none;transition:opacity .25s;z-index:5}
+  #sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;background:var(--panel);border-radius:24px 24px 0 0;
+    transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);z-index:6;display:flex;flex-direction:column;
+    padding:14px 16px calc(var(--sab) + 14px);box-shadow:0 -10px 40px rgba(0,0,0,.5)}
+  body.sheet-open #scrim{opacity:1;pointer-events:auto}
+  body.sheet-open #sheet{transform:none}
+  #sheet .grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 16px}
+  #sheet .row{display:flex;gap:8px;margin-bottom:10px}
+  .tabs{display:flex;gap:6px;padding:4px;border-radius:16px;background:rgba(0,0,0,.25);border:1px solid var(--line);margin-bottom:6px}
+  .tab{flex:1;height:40px;border:0;border-radius:12px;background:transparent;color:var(--muted);font-weight:700;font-size:13px;
+    letter-spacing:1.4px;text-transform:uppercase;cursor:pointer;transition:background .2s,color .2s}
+  .tab.active{background:rgba(255,255,255,.1);color:var(--ink)}
+  .tab.off{text-decoration:line-through;opacity:.6}
+  .tabopt{margin:0 0 6px}
+  #list .empty{padding:18px 6px;color:var(--muted);font-size:14px;text-align:center}
+  #list.off .item{opacity:.45}
+  #sheet input[type=text]{flex:1;min-width:0;height:46px;border-radius:14px;border:1px solid var(--line);
+    background:rgba(0,0,0,.25);color:var(--ink);font-size:16px;padding:0 14px;outline:none;font-family:inherit}
+  .small{height:46px;padding:0 16px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.07);
+    color:var(--ink);font-weight:700;font-size:15px;cursor:pointer;white-space:nowrap}
+  .small.primary{background:linear-gradient(135deg,#ff5c8a,#ff8a5c);border:0;color:var(--bg);font-weight:700}
+  #sheet,#sheet input,#sheet button{font-family:var(--ui)}
+  #list{flex:0 0 auto;overflow:auto;-webkit-overflow-scrolling:touch;margin:4px -4px;padding:0 4px;-webkit-user-select:text;user-select:text}
+  #list.more{-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent)}
+  .item{display:flex;align-items:center;gap:10px;padding:10px 6px;border-bottom:1px solid var(--line)}
+  .item .sw{width:40px;height:24px;border-radius:12px;background:#3a3050;position:relative;flex:0 0 auto;cursor:pointer;transition:background .2s}
+  .item .sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+  .item.on .sw{background:#2fd083}
+  .item.on .sw::after{transform:translateX(16px)}
+  .item .nm{flex:1;font-size:16px;font-weight:600}
+  .item:not(.on) .nm{color:var(--muted);text-decoration:line-through}
+  .item .del{width:34px;height:34px;border-radius:10px;border:0;background:transparent;color:var(--muted);font-size:18px;cursor:pointer}
+  .item .del:active{color:var(--accent)}
+  .opts{display:flex;flex-direction:column;margin-top:10px;font-size:14px;color:var(--muted)}
+  .opts label{display:flex;align-items:center;justify-content:space-between;gap:10px;height:40px}
+  .opts .tgl{width:40px;height:24px;border-radius:12px;background:#3a3050;position:relative;cursor:pointer;flex:0 0 auto}
+  .opts .tgl::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+  .opts .tgl.on{background:#2fd083}.opts .tgl.on::after{transform:translateX(16px)}
+  .opts .link{background:none;border:0;color:var(--accent2);font-weight:700;font-size:14px;cursor:pointer;padding:0}
+  .footer{display:flex;gap:8px;margin-top:12px}
+  .footer .small{flex:1}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Dinner Decider</h1>
+    <button class="iconbtn" id="gear" aria-label="Options">
+      <svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 6h18M3 12h18M3 18h18"/>
+      </svg>
+    </button>
+  </header>
+  <div id="glow"></div>
+  <div id="stage"><canvas id="c"></canvas></div>
+  <div id="result"><div class="label">Tonight we're having</div><div class="name"><span class="emoji"></span><span class="txt"></span></div></div>
+  <div id="controls">
+    <button class="btn" id="shake">Shake it!</button>
+  </div>
+</div>
+
+<div id="scrim"></div>
+<div id="sheet">
+  <div class="grab"></div>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="takeout">Take Out</button>
+    <button class="tab" role="tab" data-tab="goout">Go Out</button>
+  </div>
+  <div class="opts tabopt">
+    <label><span id="includeLabel">Include Take Out</span> <span class="tgl" id="includeTab"></span></label>
+  </div>
+  <div class="row">
+    <input type="text" id="newOpt" placeholder="Add a dinner option (e.g. Subway)" enterkeyhint="done" autocomplete="off">
+    <button class="small primary" id="addBtn">Add</button>
+  </div>
+  <div id="list"></div>
+  <div class="opts">
+    <label>Avoid repeating the last few picks <span class="tgl" id="norepeat"></span></label>
+    <label>Sound effects <span class="tgl" id="sound"></span></label>
+    <label><span>Restore this tab's default list</span><button class="link" id="resetBtn">Reset</button></label>
+  </div>
+  <div class="footer"><button class="small primary" id="doneBtn">Done</button></div>
+</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ---------- options & storage ---------- */
+// Two lists: TAKE OUT and GO OUT. Each can be switched in or out of the draw as a whole, and each item can be toggled too.
+const TABS = {
+  takeout: { label:'Take Out', verb:"Tonight we're ordering", defaults:['Bamboo Ya','Chinese Food','Diner Bar','El Rey Latino','Lime & Salt','Mad for Chicken','Malaysian','Pho',
+    'Poke Bowls','Popeyes','Singhas','Soup Dumplings','Taco Bell','UThai'] },
+  goout:   { label:'Go Out',   verb:"Tonight we're going to", defaults:['Bamboo Ya','Blue Bay Diner','Diner Bar','Izakaya Hana','Jongro','Kuku','Lime & Salt',
+    'Mad for Chicken','McDonalds','Pho Thai','Pizza Classica','Shanghai You Garden','Tamashii Ramen','Thai BBQ'] }
+};
+const DEFAULTS = TABS.takeout.defaults;
+// lists earlier versions shipped with — replaced silently if that's all a device still has (no personal additions)
+const OLD_SAMPLES = new Set(['Tacos','Pizza night','Spaghetti & meatballs','Burgers','Stir fry','Sushi','Chicken curry','Breakfast for dinner',
+  'Grilled cheese & tomato soup','Fried rice','Fish tacos','Pad thai','Roast chicken','Mac & cheese','Burritos','Ramen','Sandwiches',
+  'Chinese food','Poke bowls','Soup dumplings', ...DEFAULTS]);
+const KEY = 'dinner-decider-v1', LIST_V = 6;
+const freshLists = ()=>({ takeout:{on:true, options:DEFAULTS.map(n=>({name:n,on:true}))}, goout:{on:true, options:TABS.goout.defaults.map(n=>({name:n,on:true}))} });
+let state = load();
+function load(){
+  try{
+    const s = JSON.parse(localStorage.getItem(KEY));
+    if(s && (s.lists || Array.isArray(s.options))){
+      const st = Object.assign({norepeat:true,haptic:true,sound:true,recent:[],motion:false,tab:'takeout'},s);
+      if(!st.lists){                                   // older single-list save → becomes the Take Out tab
+        let opts = st.options;
+        if(opts.every(o=>OLD_SAMPLES.has(o.name))) opts = DEFAULTS.map(n=>({name:n,on:true}));
+        st.lists = freshLists(); st.lists.takeout.options = opts; delete st.options;
+      }
+      for(const k of Object.keys(TABS)) if(!st.lists[k]) st.lists[k] = {on:true, options:[]};
+      // a tab that is still empty from an earlier version gets this version's defaults
+      if(st.listV !== LIST_V) for(const k of Object.keys(TABS)) if(!st.lists[k].options.length) st.lists[k].options = TABS[k].defaults.map(n=>({name:n,on:true}));
+      st.listV = LIST_V; return st;
+    }
+  }catch(e){}
+  return { lists: freshLists(), norepeat:true, haptic:true, sound:true, recent:[], motion:false, tab:'takeout', listV:LIST_V };
+}
+
+/* ---------- sound (synthesized, no files) ---------- */
+let actx = null, noiseBuf = null;
+function audio(){
+  if(!state.sound) return null;
+  try{ actx = actx || new (window.AudioContext||window.webkitAudioContext)(); if(actx.state==='suspended') actx.resume(); return actx; }catch(e){ return null; }
+}
+function unlockAudio(){ const c = audio(); if(!c) return; try{ const b=c.createBuffer(1,1,c.sampleRate), s=c.createBufferSource(); s.buffer=b; s.connect(c.destination); s.start(0); }catch(e){} }
+function playSlosh(duration){
+  const ctx = audio(); if(!ctx) return;
+  if(!noiseBuf){ const len = ctx.sampleRate*2; noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for(let i=0;i<len;i++) d[i] = Math.random()*2-1; }
+  const t0 = ctx.currentTime;
+  const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+  const bp = ctx.createBiquadFilter(); bp.type='bandpass'; bp.Q.value = 1.1;
+  const lp = ctx.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value = 1600;
+  const g = ctx.createGain(); g.gain.value = 0.0001;
+  src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(ctx.destination);
+  // five swells of filtered noise, each sweeping downward — liquid moving back and forth, settling toward the end
+  const n = 5, step = duration/n;
+  for(let i=0;i<n;i++){
+    const t = t0 + i*step, amp = 0.28*(1 - 0.55*(i/(n-1)));
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(amp, t+step*0.35); g.gain.exponentialRampToValueAtTime(0.0001, t+step*0.98);
+    bp.frequency.setValueAtTime(950 - i*60, t); bp.frequency.exponentialRampToValueAtTime(240, t+step*0.9);
+  }
+  src.start(t0); src.stop(t0 + duration + 0.1);
+}
+function playChime(){
+  const ctx = audio(); if(!ctx) return;
+  const t = ctx.currentTime;
+  [[523.25,0],[783.99,0.09],[1046.5,0.18]].forEach(([f,d])=>{
+    const o = ctx.createOscillator(); o.type='sine'; o.frequency.value = f;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t+d); g.gain.exponentialRampToValueAtTime(0.16, t+d+0.02); g.gain.exponentialRampToValueAtTime(0.0001, t+d+0.7);
+    o.connect(g); g.connect(ctx.destination); o.start(t+d); o.stop(t+d+0.75);
+  });
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){} }
+
+// Emoji are assigned automatically from keywords in the option's name. Order matters: more specific entries come first.
+const EMOJI = [
+  // the family's own spots
+  ['latino','🌮'],['lime','🌮'],['popeye','🍗'],['poke','🍣'],['bamboo','🍣'],['singha','🍕'],['uthai','🍛'],['diner','🍔'],
+  ['shanghai','🥡'],['izakaya','🍢'],['jongro','🥩'],['kuku','🍗'],['classica','🍕'],['tamashii','🍜'],
+  // chains — sandwiches & subs
+  ['subway','🥪'],['jersey mike','🥪'],['jimmy john','🥪'],['firehouse','🥪'],['potbelly','🥪'],['arby','🥪'],['panera','🥪'],['wawa','🥪'],['sheetz','🥪'],['cheesesteak','🥪'],['philly','🥪'],['hoagie','🥪'],['hero','🥪'],['deli','🥪'],['cuban','🥪'],['sub ','🥪'],['subs','🥪'],['sandwich','🥪'],['panini','🥪'],['blt','🥪'],
+  // chains — burgers
+  ['mcdonald','🍔'],['wendy','🍔'],['burger king','🍔'],['five guys','🍔'],['shake shack','🍔'],['in-n-out','🍔'],['in n out','🍔'],['whataburger','🍔'],['culver','🍔'],['smashburger','🍔'],['white castle','🍔'],['red robin','🍔'],['applebee','🍔'],["chili's",'🍔'],['tgi','🍔'],['slider','🍔'],['burger','🍔'],
+  // chains — chicken
+  ['kfc','🍗'],['chick-fil-a','🍗'],['chick fil a','🍗'],['raising cane','🍗'],['cane','🍗'],['zaxby','🍗'],['bojangles','🍗'],['wingstop','🍗'],['buffalo wild','🍗'],['church','🍗'],['el pollo','🍗'],['pollo','🍗'],['cracker barrel','🍗'],['nando','🍗'],['jerk','🍗'],['adobo','🍗'],['wing','🍗'],['nugget','🍗'],['tender','🍗'],['rotisserie','🍗'],['chicken','🍗'],['turkey','🦃'],
+  // chains — pizza
+  ['domino','🍕'],['papa john','🍕'],['pizza hut','🍕'],['little caesar','🍕'],['papa murphy','🍕'],['blaze','🍕'],['mod pizza','🍕'],['sbarro','🍕'],['costco','🍕'],['calzone','🍕'],['stromboli','🍕'],['flatbread pizza','🍕'],['pizza','🍕'],
+  // chains — mexican
+  ['chipotle','🌯'],['qdoba','🌯'],['moe','🌯'],['taco bell','🌮'],['del taco','🌮'],['chuy','🌮'],['torchy','🌮'],['burrito','🌯'],['quesadilla','🌮'],['enchilada','🌮'],['fajita','🌮'],['nacho','🌮'],['carnitas','🌮'],['al pastor','🌮'],['birria','🌮'],['taqueria','🌮'],['mexican','🌮'],['tex-mex','🌮'],['taco','🌮'],['empanada','🥟'],['arepa','🫓'],['pupusa','🫓'],
+  // chains — asian
+  ['panda','🥡'],['pf chang','🥡'],['p.f. chang','🥡'],['pei wei','🥡'],['benihana','🍤'],['hibachi','🍤'],['tempura','🍤'],['nobu','🍣'],['noodles & co','🍜'],['noodles and co','🍜'],['halal guys','🍛'],['halal','🍛'],
+  // dishes & cuisines — asian
+  ['pad thai','🍜'],['pho','🍜'],['ramen','🍜'],['udon','🍜'],['soba','🍜'],['lo mein','🍜'],['chow mein','🍜'],['noodle','🍜'],['vietnamese','🍜'],['banh mi','🥪'],['dumpling','🥟'],['dim sum','🥟'],['bao','🥟'],['wonton','🥟'],['gyoza','🥟'],['potsticker','🥟'],['pierogi','🥟'],['samosa','🥟'],['lumpia','🥟'],
+  ['sushi','🍣'],['sashimi','🍣'],['japanese','🍣'],['onigiri','🍙'],['bento','🍱'],['teriyaki','🍱'],['yakitori','🍢'],['korean','🍲'],['bibimbap','🍲'],['bulgogi','🥩'],['hot pot','🍲'],['hotpot','🍲'],
+  ['curry','🍛'],['tikka','🍛'],['masala','🍛'],['dal','🍛'],['indian','🍛'],['thai','🍛'],['malaysian','🍛'],['indonesian','🍛'],['biryani','🍚'],['fried rice','🍚'],['rice','🍚'],['dosa','🫓'],['naan','🫓'],['roti','🫓'],
+  ['chinese','🥡'],['szechuan','🥡'],['sichuan','🥡'],['cantonese','🥡'],['stir','🥡'],['takeout','🥡'],['take-out','🥡'],['general tso','🥡'],['orange chicken','🥡'],['kung pao','🥡'],['filipino','🍗'],['boba','🧋'],['bubble tea','🧋'],
+  // mediterranean / middle eastern
+  ['cava','🥙'],['gyro','🥙'],['shawarma','🥙'],['doner','🥙'],['kebab','🥙'],['kabob','🥙'],['pita','🥙'],['greek','🥙'],['mediterranean','🥙'],['turkish','🥙'],['lebanese','🥙'],['falafel','🧆'],['hummus','🧆'],['tagine','🥘'],['moroccan','🥘'],['paella','🥘'],['tapas','🥘'],['spanish','🥘'],['ethiopian','🫓'],['injera','🫓'],['persian','🍚'],['afghan','🍚'],
+  // italian
+  ['olive garden','🍝'],['spaghetti','🍝'],['pasta','🍝'],['lasagna','🍝'],['ravioli','🍝'],['gnocchi','🍝'],['fettuccine','🍝'],['penne','🍝'],['carbonara','🍝'],['alfredo','🍝'],['meatball','🍝'],['italian','🍝'],['risotto','🍚'],
+  // salads & bowls
+  ['sweetgreen','🥗'],['chopt','🥗'],['just salad','🥗'],['caesar','🥗'],['salad','🥗'],['kale','🥬'],['bowl','🥗'],['acai','🫐'],['smoothie','🥤'],
+  // steak, bbq & meat
+  ['outback','🥩'],['longhorn','🥩'],['texas roadhouse','🥩'],['ruth','🥩'],['steakhouse','🥩'],['steak','🥩'],['churrasco','🥩'],['brazilian','🥩'],['argentin','🥩'],['prime rib','🥩'],['brisket','🍖'],['pulled pork','🍖'],['ribs','🍖'],['bbq','🍖'],['barbecue','🍖'],['barbeque','🍖'],['pot roast','🍖'],['roast beef','🍖'],['meatloaf','🍖'],['lamb','🍖'],['ham','🍖'],['schnitzel','🍖'],['bacon','🥓'],['pork','🐷'],['sausage','🌭'],['brat','🌭'],['kielbasa','🌭'],['sonic','🌭'],['7-eleven','🌭'],['hot dog','🌭'],['hotdog','🌭'],['dog','🌭'],['duck','🦆'],
+  // seafood
+  ['red lobster','🦞'],['lobster','🦞'],['crawfish','🦞'],['crab','🦀'],['oyster','🦪'],['clam','🦪'],['mussel','🦪'],['shrimp','🍤'],['prawn','🍤'],['cajun','🍤'],['calamari','🦑'],['squid','🦑'],['octopus','🐙'],['salmon','🐟'],['tuna','🐟'],['cod','🐟'],['tilapia','🐟'],['catfish','🐟'],['ceviche','🐟'],['peruvian','🐟'],['seafood','🐟'],['fish','🐟'],['chowder','🍲'],['gumbo','🍲'],['jambalaya','🥘'],
+  // breakfast / brunch / diner
+  ['ihop','🥞'],['waffle house','🧇'],['denny','🍳'],['pancake','🥞'],['crepe','🥞'],['brunch','🥞'],['breakfast','🥞'],['waffle','🧇'],['omelet','🍳'],['omelette','🍳'],['eggplant','🍆'],['egg','🍳'],['bagel','🥯'],['cereal','🥣'],['oatmeal','🥣'],['biscuit','🥐'],['croissant','🥐'],['bakery','🥐'],['french','🥐'],['poutine','🍟'],['fries','🍟'],['fast food','🍟'],
+  // cheese & comfort
+  ['cheesecake factory','🍰'],['cheesecake','🍰'],['mac','🧀'],['grilled cheese','🧀'],['fondue','🧀'],['raclette','🧀'],['cheese','🧀'],['pretzel','🥨'],['german','🥨'],['casserole','🥘'],['shepherd','🥧'],['pot pie','🥧'],['pie','🥧'],['chili','🌶️'],['soup','🍲'],['stew','🍲'],['potato','🥔'],['corn','🌽'],['bread','🥖'],
+  // veg
+  ['tofu','🫘'],['veggie','🥦'],['vegetarian','🥦'],['vegan','🥦'],['mushroom','🍄'],['avocado','🥑'],['eggplant','🍆'],
+  // sweets & drinks
+  ['dunkin','🍩'],['donut','🍩'],['doughnut','🍩'],['ice cream','🍦'],['gelato','🍨'],['dessert','🍰'],['cake','🍰'],['starbucks','☕'],['coffee','☕'],['cafe','☕'],['café','☕'],['tea','🍵'],['juice','🧃'],['beer','🍺'],['wine','🍷'],['cocktail','🍸'],['pub','🍺'],['bar ','🍺'],
+  // generic
+  ['hawaiian','🍍'],['leftover','🍱'],['frozen','🍱'],['trader','🍱'],['meal prep','🍱'],['delivery','🛵'],['doordash','🛵'],['uber eats','🛵'],['grubhub','🛵'],['order in','🛵'],['food truck','🚚'],['buffet','🍽️'],['eat out','🍽️'],['restaurant','🍽️'],['cook','🍳'],['homemade','🍳'],['home','🍳'],['surprise','🎲'],['random','🎲'],['whatever','🤷'],['fend','🤷']
+];
+const FALLBACK = ['🍽️','🍴','🥄','🍱','🥘','🧑‍🍳'];
+function emojiFor(name){
+  const n = ' ' + name.toLowerCase() + ' ';
+  for(const [k,e] of EMOJI) if(n.includes(k)) return e;
+  let h = 0; for(const c of n) h = (h*31 + c.charCodeAt(0)) >>> 0;   // unknown names get a stable, neutral pick
+  return FALLBACK[h % FALLBACK.length];
+}
+
+/* ---------- three.js scene ---------- */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({canvas, antialias:true, alpha:true, powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.95;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(35, 1, 0.1, 100);
+camera.position.set(0, 0.9, 7.0); camera.lookAt(0, 0, 0);
+
+scene.add(new THREE.HemisphereLight(0xcfd8ff, 0x1a0b2e, 0.25));
+const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(-3, 5, 4); scene.add(key);   // one crisp plastic highlight
+const rim = new THREE.DirectionalLight(0x5ce1ff, 0.6); rim.position.set(4, 2, -3); scene.add(rim);
+const warm = new THREE.PointLight(0xff5c8a, 8, 12); warm.position.set(2.5, -2.5, 3); scene.add(warm);
+
+const R = 1.6;
+const ALPHA = THREE.MathUtils.degToRad(33);           // half-angle of the window hole
+const holeR = R*Math.sin(ALPHA), holeZ = R*Math.cos(ALPHA);
+const ball = new THREE.Group(); scene.add(ball);
+const root = new THREE.Group(); root.add(ball); scene.add(root); // root = bob/float, ball = tilt/shake
+
+// glossy black shell with a hole at the front
+const shell = new THREE.Mesh(
+  new THREE.SphereGeometry(R, 128, 96, 0, Math.PI*2, ALPHA, Math.PI-ALPHA),
+  // retro molded plastic: near-black base, slightly rough, a soft (not mirror) clearcoat, and faint room reflections
+  new THREE.MeshPhysicalMaterial({color:0x010102, roughness:0.46, metalness:0, clearcoat:0.5, clearcoatRoughness:0.32, envMapIntensity:0.2, specularIntensity:0.4})
+);
+shell.rotation.x = Math.PI/2; ball.add(shell);
+// inner liquid chamber
+ball.add(new THREE.Mesh(new THREE.SphereGeometry(R*0.98, 64, 48),
+  new THREE.MeshStandardMaterial({color:0x030a30, roughness:0.85, metalness:0, side:THREE.BackSide})));
+// bezel ring
+const bezel = new THREE.Mesh(new THREE.TorusGeometry(holeR, 0.055, 24, 128),
+  new THREE.MeshPhysicalMaterial({color:0x030304, roughness:0.46, clearcoat:0.5, clearcoatRoughness:0.32, envMapIntensity:0.2}));
+bezel.position.z = holeZ; ball.add(bezel);
+// liquid surface / lens
+const lens = new THREE.Mesh(new THREE.CircleGeometry(holeR, 64),
+  new THREE.MeshPhysicalMaterial({color:0x08176a, transparent:true, opacity:0.32, roughness:0.05, metalness:0, clearcoat:1, clearcoatRoughness:0.05, envMapIntensity:0.5, depthWrite:false}));
+lens.position.z = holeZ - 0.01; lens.renderOrder = 3; ball.add(lens);
+
+// the answer triangle — a real extruded, beveled prism of blue plastic with the text printed on its front face.
+// Sized to stay well inside the window, never touching the shell.
+const triCanvas = document.createElement('canvas'); triCanvas.width = triCanvas.height = 1024;
+const triTex = new THREE.CanvasTexture(triCanvas); triTex.colorSpace = THREE.SRGBColorSpace; triTex.anisotropy = 4;
+const triSize = holeR*1.5;   // its corners sit at ~87% of the window radius
+const tri = new THREE.Group(); tri.position.z = holeZ - 1.1; ball.add(tri);
+const TRI_UP = holeZ - 0.2, TRI_DOWN = holeZ - 1.1;
+{
+  // A triangular pyramid: its front face lies in the group's z = 0 plane (same proportions as the text canvas:
+  // a wide, squat triangle — apex (512,40), base (20,800)-(1004,800) in a 1024 square, which puts its visual centre
+  // (the centroid) on the window's centre) and its tip points back into the liquid.
+  const s = triSize/1024;
+  const A = [0, (512-40)*s, 0], B = [(20-512)*s, (512-800)*s, 0], C = [(1004-512)*s, (512-800)*s, 0];
+  const depth = triSize*0.6;
+  const D = [0, (A[1]+B[1]+C[1])/3, -depth];                      // tip, behind the face's centroid
+  // faces wound counter-clockwise as seen from outside: front (A,B,C), then the three sides sharing the tip
+  const faces = [[A,B,C],[A,D,B],[B,D,C],[C,D,A]];
+  const pos = new Float32Array(faces.flat(2));
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.computeVertexNormals();
+  const pyramid = new THREE.Mesh(geo, new THREE.MeshPhysicalMaterial({color:0x1634b8, roughness:0.3, metalness:0, clearcoat:0.6, clearcoatRoughness:0.2,
+    envMapIntensity:0.6, flatShading:true, side:THREE.DoubleSide, transparent:true, opacity:0,
+    polygonOffset:true, polygonOffsetFactor:1, polygonOffsetUnits:1}));   // nudges the face back in depth so the text decal always wins
+  pyramid.renderOrder = 1; tri.add(pyramid);
+  const text = new THREE.Mesh(new THREE.PlaneGeometry(triSize, triSize),
+    new THREE.MeshBasicMaterial({map:triTex, transparent:true, opacity:0, depthWrite:false}));
+  text.position.z = 0.006; text.renderOrder = 2; tri.add(text);
+  tri.userData.mats = [pyramid.material, text.material];
+}
+let triOpacity = 0;
+function setTriOpacity(v){ triOpacity = Math.max(0, Math.min(1, v)); for(const m of tri.userData.mats) m.opacity = triOpacity; }
+
+function drawTriangle(text){
+  const x = triCanvas.getContext('2d'); x.clearRect(0,0,1024,1024);
+  // text only — the triangle body is the 3D prism behind this decal. Wrapped & shrunk to fit.
+  const words = (text||'').split(/\s+/).filter(Boolean);
+  let size = 128, lines = [];
+  x.textAlign='center'; x.textBaseline='middle'; x.fillStyle='#ffffff';
+  for(; size>=60; size-=8){
+    x.font = `800 ${size}px Unbounded, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`;
+    lines = []; let cur='';
+    for(const w of words){ const t = cur?cur+' '+w:w; if(x.measureText(t).width > 520 && cur){ lines.push(cur); cur=w; } else cur=t; }
+    if(cur) lines.push(cur);
+    const tooWide = lines.some(l=>x.measureText(l).width > 520);
+    if(lines.length<=3 && !tooWide) break;
+  }
+  const lh = size*1.08, y0 = 547 - (lines.length-1)*lh/2;   // centred on the squat face's centroid
+  x.shadowColor='rgba(0,0,0,.45)'; x.shadowBlur=14; x.shadowOffsetY=4;
+  lines.forEach((l,i)=> x.fillText(l, 512, y0 + i*lh));
+  x.shadowColor='transparent';
+  triTex.needsUpdate = true;
+}
+
+/* ---------- animation state ---------- */
+const clock = new THREE.Clock();
+let mode = 'idle', t0 = 0, current = null;
+const drag = {active:false, x:0, y:0, tx:0, ty:0, vx:0, vy:0};
+const SHAKE_T = 1.5, PAUSE_T = 0.6, REVEAL_T = 0.55;   // shake → a still beat of dark ink → the face surfaces quickly
+function ease(t){ return 1 - Math.pow(1 - Math.min(1,Math.max(0,t)), 3); }
+
+function resize(){
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  if(canvas.width !== Math.floor(w*renderer.getPixelRatio()) || canvas.height !== Math.floor(h*renderer.getPixelRatio())){
+    renderer.setSize(w, h, false); camera.aspect = w/h; camera.updateProjectionMatrix();
+  }
+  // size the ball in screen pixels: ~80% of the width, but leave room for the header above and caption/button below
+  const vis = 2*camera.position.length()*Math.tan(THREE.MathUtils.degToRad(camera.fov/2)); // world units visible vertically
+  const diameterPx = Math.min(w*0.8, h - 360, 460);
+  root.scale.setScalar((diameterPx/(h/vis))/(2*R));
+}
+window.addEventListener('resize', resize);
+
+function frame(){
+  requestAnimationFrame(frame);
+  resize();
+  const now = clock.getElapsedTime(), dt = Math.min(0.05, clock.getDelta()||0.016);
+  root.position.y = Math.sin(now*1.1)*0.06;
+  // spring the drag tilt back
+  if(!drag.active){
+    const k = 60, d = 9;
+    drag.vx += (-drag.tx*k - drag.vx*d)*dt; drag.tx += drag.vx*dt;
+    drag.vy += (-drag.ty*k - drag.vy*d)*dt; drag.ty += drag.vy*dt;
+  }
+
+  let rx = Math.sin(now*0.7)*0.05 + drag.ty, ry = Math.sin(now*0.9)*0.08 + drag.tx, rz = 0, px = 0;
+  if(mode==='shaking'){
+    const u = (now - t0)/SHAKE_T, env = Math.sin(Math.PI*Math.min(1,u))**0.6 * (1 - Math.max(0,u-0.75)*4);
+    // gentle swirl: small angles, moderate speed, smooth envelope
+    const a = 0.14*Math.max(0,env), s = now*17;
+    rx += a*(Math.sin(s*1.0)+0.4*Math.sin(s*1.9+1)); ry += a*(Math.sin(s*1.25+2)+0.4*Math.sin(s*1.6)); rz += a*0.35*Math.sin(s*1.4+0.5);
+    px = 0.03*Math.max(0,env)*Math.sin(s*1.2);
+    setTriOpacity(triOpacity - dt*4); tri.position.z = TRI_DOWN;
+    if(u>=1){ mode='pause'; t0 = now; drawTriangle(current ? current.name : 'Add some dinners'); }
+  } else if(mode==='pause'){
+    // the ball is still, the window is dark ink — a breath before the answer
+    setTriOpacity(0); tri.position.z = TRI_DOWN;
+    if(now - t0 >= PAUSE_T){ mode='revealing'; t0 = now; if(!resultShown) showResult(); }   // light + chime hit as the face begins to surface
+  } else if(mode==='revealing'){
+    const u = (now - t0)/REVEAL_T, e = ease(u);
+    tri.position.z = TRI_DOWN + (TRI_UP - TRI_DOWN)*e;
+    setTriOpacity(u/0.35);
+    tri.rotation.z = Math.sin(u*7)*0.08*(1-e); tri.rotation.x = Math.sin(u*6)*0.12*(1-e) ; tri.rotation.y = Math.sin(u*5+1)*0.14*(1-e);
+    if(u>=1){ mode='shown'; tri.rotation.set(0,0,0); tri.position.z = TRI_UP; setTriOpacity(1); }
+  } else if(mode==='shown'){
+    // a slow drift in the liquid so the prism's edges catch the light
+    tri.position.z = TRI_UP + Math.sin(now*1.6)*0.01;
+    tri.rotation.x = Math.sin(now*0.9)*0.09; tri.rotation.y = Math.sin(now*0.7+1)*0.11; tri.rotation.z = Math.sin(now*0.5+2)*0.03;
+  }
+  ball.rotation.set(rx, ry, rz); ball.position.x = px;
+  renderer.render(scene, camera);
+}
+
+/* ---------- picking ---------- */
+let resultShown = false;
+const resultEl = document.getElementById('result');
+function pick(){
+  // everything switched on, from every list that is switched on; remember which list each came from
+  const on = Object.keys(TABS).flatMap(k => state.lists[k].on ? state.lists[k].options.filter(o=>o.on).map(o=>({...o, tab:k})) : []);
+  if(!on.length) return null;
+  let pool = on;
+  if(state.norepeat && on.length > 3){
+    const avoid = new Set(state.recent.slice(-Math.min(3, on.length-2)));
+    pool = on.filter(o=>!avoid.has(o.name)); if(!pool.length) pool = on;
+  }
+  const c = pool[Math.floor(Math.random()*pool.length)];
+  state.recent = [...state.recent, c.name].slice(-6); save();
+  return c;
+}
+function shakeNow(){
+  enableMotion(); unlockAudio();   // both need a user gesture on iOS; a tap on the ball/button is one
+  if(mode==='shaking' || mode==='pause' || mode==='revealing') return;
+  current = pick(); resultShown = false;
+  resultEl.classList.remove('show');
+  mode = 'shaking'; t0 = clock.getElapsedTime();
+  document.getElementById('glow').classList.remove('on');
+  playSlosh(SHAKE_T);
+  if(state.haptic && navigator.vibrate) navigator.vibrate([25,30,25,30,25]);
+  document.getElementById('shake').textContent = 'Shake again';
+}
+function showResult(){
+  resultShown = true;
+  if(current){
+    resultEl.querySelector('.label').textContent = TABS[current.tab]?.verb || "Tonight we're having";
+    resultEl.querySelector('.emoji').textContent = emojiFor(current.name);
+    resultEl.querySelector('.txt').textContent = current.name;
+  } else {
+    resultEl.querySelector('.label').textContent = 'Nothing in the draw';
+    resultEl.querySelector('.emoji').textContent = '☰';
+    resultEl.querySelector('.txt').textContent = 'Add or switch on some options';
+  }
+  resultEl.classList.add('show');
+  if(current){
+    // celebration: the room lights up, then settles back
+    const glow = document.getElementById('glow');
+    glow.classList.add('on'); clearTimeout(glow._t); glow._t = setTimeout(()=> glow.classList.remove('on'), 1100);
+    playChime();
+  }
+  if(state.haptic && navigator.vibrate) navigator.vibrate(60);
+}
+
+/* ---------- input: tap, drag, shake ---------- */
+document.getElementById('shake').addEventListener('click', shakeNow);
+let downAt = 0, moved = 0;
+canvas.addEventListener('pointerdown', e=>{ drag.active=true; drag.x=e.clientX; drag.y=e.clientY; downAt=performance.now(); moved=0; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e=>{ if(!drag.active) return; const dx=e.clientX-drag.x, dy=e.clientY-drag.y; moved=Math.max(moved,Math.hypot(dx,dy));
+  drag.tx = THREE.MathUtils.clamp(dx/260, -0.5, 0.5); drag.ty = THREE.MathUtils.clamp(dy/260, -0.4, 0.4); drag.vx=drag.vy=0; });
+const endDrag = e=>{ if(!drag.active) return; drag.active=false; if(moved<8 && performance.now()-downAt<400) shakeNow(); else { drag.vx = -drag.tx*6; drag.vy = -drag.ty*6; } };
+canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+
+// device shake detection
+let lastMag = null, shakeHits = 0, lastShake = 0;
+function onMotion(e){
+  const a = e.accelerationIncludingGravity; if(!a || a.x==null) return;
+  const mag = Math.hypot(a.x, a.y, a.z);
+  if(lastMag!==null){ const d = Math.abs(mag-lastMag); if(d>14) shakeHits++; else shakeHits = Math.max(0, shakeHits-0.2); }
+  lastMag = mag;
+  const now = performance.now();
+  if(shakeHits>=3 && now-lastShake>2500){ shakeHits=0; lastShake=now; shakeNow(); }
+}
+// iOS needs a user gesture to grant motion access: we ask on the first tap of the ball / Shake button.
+const needsMotionPermission = typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function';
+let motionAsked = false;
+function enableMotion(){
+  if(motionAsked) return; motionAsked = true;
+  if(needsMotionPermission){
+    DeviceMotionEvent.requestPermission().then(r=>{ if(r==='granted'){ window.addEventListener('devicemotion', onMotion); state.motion=true; save(); } }).catch(()=>{});
+  } else if('DeviceMotionEvent' in window){ window.addEventListener('devicemotion', onMotion); }
+}
+if(!needsMotionPermission) enableMotion();
+else if(state.motion){ const once=()=>{ enableMotion(); window.removeEventListener('touchend', once); }; window.addEventListener('touchend', once); }
+
+/* ---------- settings sheet ---------- */
+const listEl = document.getElementById('list');
+const curList = ()=> state.lists[state.tab];
+function renderList(){
+  const list = curList(), opts = list.options;
+  // tabs + the per-tab include switch
+  document.querySelectorAll('.tab').forEach(t=>{ t.classList.toggle('active', t.dataset.tab===state.tab); t.classList.toggle('off', !state.lists[t.dataset.tab].on); t.setAttribute('aria-selected', t.dataset.tab===state.tab); });
+  document.getElementById('includeLabel').textContent = `Include ${TABS[state.tab].label}`;
+  document.getElementById('includeTab').classList.toggle('on', !!list.on);
+  listEl.classList.toggle('off', !list.on);
+  // items
+  listEl.innerHTML = '';
+  if(!opts.length){ const e = document.createElement('div'); e.className='empty'; e.textContent = `No ${TABS[state.tab].label.toLowerCase()} options yet — add one above.`; listEl.appendChild(e); }
+  opts.forEach((o,i)=>{
+    const d = document.createElement('div'); d.className = 'item' + (o.on?' on':'');
+    d.innerHTML = `<span class="sw" role="switch" aria-checked="${o.on}"></span><span class="nm"></span><button class="del" aria-label="Remove">✕</button>`;
+    d.querySelector('.nm').textContent = emojiFor(o.name)+' '+o.name;
+    d.querySelector('.sw').addEventListener('click', ()=>{ o.on=!o.on; save(); renderList(); });
+    d.querySelector('.del').addEventListener('click', ()=>{ opts.splice(i,1); save(); renderList(); });
+    listEl.appendChild(d);
+  });
+  // show five rows; the rest scroll inside the list so the sheet never gets too tall
+  const first = listEl.querySelector('.item');
+  listEl.style.maxHeight = first ? (first.offsetHeight*5) + 'px' : '';
+  listEl.classList.toggle('more', opts.length > 5);
+  listEl.onscroll = ()=> listEl.classList.toggle('more', opts.length > 5 && listEl.scrollTop + listEl.clientHeight < listEl.scrollHeight - 2);
+  document.getElementById('norepeat').classList.toggle('on', !!state.norepeat);
+  document.getElementById('sound').classList.toggle('on', !!state.sound);
+}
+function addNames(text){
+  const opts = curList().options;
+  const names = text.split(/\n|,|;/).map(s=>s.trim()).filter(Boolean);
+  const have = new Set(opts.map(o=>o.name.toLowerCase()));
+  for(const n of names){ if(!have.has(n.toLowerCase())){ opts.push({name:n,on:true}); have.add(n.toLowerCase()); } }
+  save(); renderList();
+}
+document.querySelectorAll('.tab').forEach(t=> t.addEventListener('click', ()=>{ state.tab = t.dataset.tab; save(); renderList(); }));
+document.getElementById('includeTab').addEventListener('click', ()=>{ curList().on = !curList().on; save(); renderList(); });
+const newOpt = document.getElementById('newOpt');
+document.getElementById('addBtn').addEventListener('click', ()=>{ if(newOpt.value.trim()){ addNames(newOpt.value); newOpt.value=''; } newOpt.focus(); });
+newOpt.addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); document.getElementById('addBtn').click(); } });
+document.getElementById('norepeat').addEventListener('click', ()=>{ state.norepeat=!state.norepeat; save(); renderList(); });
+document.getElementById('sound').addEventListener('click', ()=>{ state.sound=!state.sound; save(); renderList(); if(state.sound) unlockAudio(); });
+const resetBtn = document.getElementById('resetBtn'); let resetArmed = null;
+resetBtn.addEventListener('click', ()=>{
+  if(resetArmed){ clearTimeout(resetArmed); resetArmed=null; resetBtn.textContent='Reset';
+    curList().options = TABS[state.tab].defaults.map(n=>({name:n,on:true})); curList().on = true; state.recent=[]; save(); renderList(); return; }
+  resetBtn.textContent='Tap again to confirm'; resetArmed = setTimeout(()=>{ resetArmed=null; resetBtn.textContent='Reset'; }, 3000);
+});
+const openSheet = ()=>{ renderList(); document.body.classList.add('sheet-open'); };
+const closeSheet = ()=>{ document.body.classList.remove('sheet-open'); newOpt.blur(); };
+document.getElementById('gear').addEventListener('click', openSheet);
+document.getElementById('doneBtn').addEventListener('click', closeSheet);
+document.getElementById('scrim').addEventListener('click', closeSheet);
+
+/* ---------- go ---------- */
+drawTriangle('?');
+if(document.fonts && document.fonts.ready) document.fonts.ready.then(()=>{ if(mode==='idle') drawTriangle('?'); });
+setTriOpacity(0);
+resize(); frame();
+
+if('serviceWorker' in navigator){ window.addEventListener('load', ()=>{ navigator.serviceWorker.register('./sw.js').catch(()=>{}); }); }
+</script>
+</body>
+</html>
